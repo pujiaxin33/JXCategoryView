@@ -251,6 +251,12 @@
         == UIUserInterfaceLayoutDirectionRightToLeft) {
         cell.contentView.transform = CGAffineTransformMakeScale(-1, 1);
     }
+    if (listView) {
+        listView.accessibilityElementsHidden = (indexPath.item != self.currentIndex);
+        cell.accessibilityElements = @[listView];
+    } else {
+        cell.accessibilityElements = nil;
+    }
     
     return cell;
 }
@@ -411,16 +417,21 @@
     _validListDict[@(index)] = list;
 
     if (self.containerType == JXCategoryListContainerType_ScrollView) {
-        [list listView].frame = CGRectMake(index*self.scrollView.bounds.size.width, 0, self.scrollView.bounds.size.width, self.scrollView.bounds.size.height);
-        [self.scrollView addSubview:[list listView]];
-        [RTLManager horizontalFlipViewIfNeeded:[list listView]];
+        UIView *listView = [list listView];
+        listView.frame = CGRectMake(index*self.scrollView.bounds.size.width, 0, self.scrollView.bounds.size.width, self.scrollView.bounds.size.height);
+        [self.scrollView addSubview:listView];
+        [RTLManager horizontalFlipViewIfNeeded:listView];
+        listView.accessibilityElementsHidden = (index != self.currentIndex);
     }else {
+        UIView *listView = [list listView];
+        listView.accessibilityElementsHidden = (index != self.currentIndex);
         UICollectionViewCell *cell = [self.collectionView cellForItemAtIndexPath:[NSIndexPath indexPathForItem:index inSection:0]];
         for (UIView *subview in cell.contentView.subviews) {
             [subview removeFromSuperview];
         }
-        [list listView].frame = cell.contentView.bounds;
-        [cell.contentView addSubview:[list listView]];
+        listView.frame = cell.contentView.bounds;
+        [cell.contentView addSubview:listView];
+        cell.accessibilityElements = listView ? @[listView] : nil;
     }
 }
 
@@ -450,12 +461,14 @@
                 [RTLManager horizontalFlipViewIfNeeded:[list listView]];
             }
         }else {
+            UIView *listView = [list listView];
             UICollectionViewCell *cell = [self.collectionView cellForItemAtIndexPath:[NSIndexPath indexPathForItem:index inSection:0]];
             for (UIView *subview in cell.contentView.subviews) {
                 [subview removeFromSuperview];
             }
-            [list listView].frame = cell.contentView.bounds;
-            [cell.contentView addSubview:[list listView]];
+            listView.frame = cell.contentView.bounds;
+            [cell.contentView addSubview:listView];
+            cell.accessibilityElements = listView ? @[listView] : nil;
         }
     }
     
@@ -473,6 +486,7 @@
         return;
     }
     self.currentIndex = index;
+    [self updateListAccessibilityForCurrentIndex:index];
     id<JXCategoryListContentViewDelegate> list = _validListDict[@(index)];
     if (list && [list respondsToSelector:@selector(listDidAppear)]) {
         [list listDidAppear];
@@ -481,6 +495,20 @@
         UIViewController *listVC = (UIViewController *)list;
         [listVC endAppearanceTransition];
     }
+}
+
+- (void)updateListAccessibilityForCurrentIndex:(NSInteger)currentIndex {
+    [_validListDict enumerateKeysAndObjectsUsingBlock:^(NSNumber * _Nonnull key, id<JXCategoryListContentViewDelegate>  _Nonnull list, BOOL * _Nonnull stop) {
+        UIView *listView = [list listView];
+        listView.accessibilityElementsHidden = (key.integerValue != currentIndex);
+        if (self.containerType == JXCategoryListContainerType_CollectionView && key.integerValue == currentIndex) {
+            UICollectionViewCell *cell = [self.collectionView cellForItemAtIndexPath:[NSIndexPath indexPathForItem:currentIndex inSection:0]];
+            if (cell && listView) {
+                cell.accessibilityElements = @[listView];
+            }
+        }
+    }];
+    UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, nil);
 }
 
 - (void)listWillDisappear:(NSInteger)index {
